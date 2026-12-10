@@ -74,6 +74,7 @@ mark{background:#f3dd8a;color:#000;border-radius:2px}
 .top.show{opacity:1;pointer-events:auto;transform:none}
 .top.up{bottom:calc(88px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){.top{transition:none}}
+.tmr{font-variant-numeric:tabular-nums;color:var(--acc);font-size:15px}.tmr.low{color:var(--ng)}
 </style>
 </head>
 <body>
@@ -139,12 +140,13 @@ function home(){
     <div class="bar"><i style="width:${d/Q.length*100}%"></i></div>
   </div>
   <div class="menu">
-    ${S.cur&&S.cur.ids&&S.cur.ids.length?`<button class="mi" style="border-color:var(--acc);background:var(--acc2)" onclick="resume()"><span class="ic" style="background:var(--acc);color:var(--card)">↺</span><span class="t"><b>繼續上次</b><small>${esc(S.cur.title)}・第 ${S.cur.i+1} / ${S.cur.ids.length} 題</small></span></button>`:''}
+    ${S.cur&&S.cur.ids&&S.cur.ids.length?`<button class="mi" style="border-color:var(--acc);background:var(--acc2)" onclick="resume()"><span class="ic" style="background:var(--acc);color:var(--card)">↺</span><span class="t"><b>繼續上次</b><small>${esc(S.cur.title)}・第 ${S.cur.i+1} / ${S.cur.ids.length} 題${S.cur.end?`・剩 ${fmtLeft(S.cur.end-Date.now())}`:''}</small></span></button>`:''}
     <button class="mi" onclick="startNew()"><span class="ic">▶</span><span class="t"><b>練新題</b><small>只出還沒做過的題目</small></span><span class="n">${Q.length-d}</span></button>
     <button class="mi" onclick="examPick()"><span class="ic">⏱</span><span class="t"><b>模擬考</b><small>隨機抽題，交卷才看答案</small></span></button>
     <button class="mi" onclick="startList('錯題複習',wrongIds(),true)" ${w?'':'disabled style="opacity:.5"'}><span class="ic">✕</span><span class="t"><b>錯題複習</b><small>答對一次就會移出</small></span><span class="n">${w}</span></button>
     <button class="mi" onclick="startList('收藏題目',starIds(),false)" ${s?'':'disabled style="opacity:.5"'}><span class="ic">★</span><span class="t"><b>收藏題目</b><small>練習時點 ☆ 收藏</small></span><span class="n">${s}</span></button>
     <button class="mi" onclick="browse()"><span class="ic">☰</span><span class="t"><b>題庫（附答案）</b><small>421 題完整選項與答案，可分組、搜尋、遮答案自測</small></span><span class="n">${Q.length}</span></button>
+    <button class="mi" onclick="hist()" ${doneN()?'':'disabled style="opacity:.5"'}><span class="ic">◷</span><span class="t"><b>作答紀錄</b><small>看做過的題目、你的答案和對錯次數</small></span><span class="n">${doneN()}</span></button>
   </div>
   <div class="sec">依組別練習</div>
   <div class="chips">${groups.map((g,i)=>{const ids=Q.filter(q=>q.g===g);const dn=ids.filter(q=>S.st[q.id]).length;return `<button class="chip" onclick="startGroup(${i})">${esc(g.replace('新增題庫 ','新增 '))} <small>${dn}/${ids.length}</small></button>`}).join('')}</div>
@@ -168,12 +170,14 @@ function alertMsg(m){app.insertAdjacentHTML('afterbegin',`<div class="card" styl
 function examPick(){
   nav.hidden=true;window.scrollTo(0,0);
   app.innerHTML=`<header><button class="back" onclick="home()">‹ 返回</button><h1>模擬考</h1></header>
-  <div class="card"><p style="margin-top:0">選擇題數，從全部 ${Q.length} 題隨機抽出。作答時不顯示對錯，交卷後一次看成績與詳解。</p>
-  <div class="chips">${[25,50,100,Q.length].map(n=>`<button class="chip" onclick="start('模擬考 ${n} 題',shuf(Q.map(q=>q.id)).slice(0,${n}),true)">${n===Q.length?'全部 '+n:n} 題</button>`).join('')}</div></div>`;
+  <button class="mi" style="border-color:var(--acc);background:var(--acc2);margin-bottom:12px" onclick="start('正式模擬考',shuf(Q.map(q=>q.id)).slice(0,80),true,90)"><span class="ic" style="background:var(--acc);color:var(--card)">⏱</span><span class="t"><b>正式模擬：80 題・90 分鐘</b><small>跟正式考試一樣，倒數計時，時間到自動交卷</small></span></button>
+  <div class="card"><p style="margin-top:0">或只選題數、不計時練習。都是從 ${Q.length} 題隨機抽出，作答時不顯示對錯，交卷後才看成績和詳解。</p>
+  <div class="chips">${[25,50,100,Q.length].map(n=>`<button class="chip" onclick="start('模擬考 ${n} 題',shuf(Q.map(q=>q.id)).slice(0,${n}),true)">${n===Q.length?'全部 '+n:n} 題</button>`).join('')}</div></div>
+  <p class="muted center">正式考試平均每題約 67 秒，卡住先跳過，最後再回來看。</p>`;
 }
-function start(title,ids,exam){
+function start(title,ids,exam,mins){
   const order={};ids.forEach(id=>{order[id]=S.shuffle?shuf([0,1,2,3]):[0,1,2,3]});
-  sess={title,ids,i:0,ans:{},order,exam,done:false};render();
+  sess={title,ids,i:0,ans:{},order,exam,done:false};if(mins){sess.end=Date.now()+mins*60000;sess.mins=mins}render();
 }
 const byId={};Q.forEach(q=>byId[q.id]=q);
 function render(){
@@ -184,7 +188,7 @@ function render(){
   const right=Object.entries(s.ans).filter(([k,v])=>v===byId[k].a).length;
   app.innerHTML=`<header><button class="back" onclick="quit()">‹ 結束</button><h1>${esc(s.title)}</h1></header>
   <div class="card">
-    <div class="qmeta"><span>${s.i+1} / ${s.ids.length}${!s.exam&&Object.keys(s.ans).length?` · 對 ${right}`:''}</span>
+    <div class="qmeta"><span>${s.end&&!s.done?`<b id="tmr" class="tmr">${fmtLeft(s.end-Date.now())}</b> · `:''}${s.i+1} / ${s.ids.length}${!s.exam&&Object.keys(s.ans).length?` · 對 ${right}`:''}</span>
       <span>${esc(q.g.replace('新增題庫 ','新增 '))} #${q.n} <button class="star ${S.star[id]?'on':''}" onclick="toggleStar(${id})">${S.star[id]?'★':'☆'}</button></span></div>
     <p class="qtext">${esc(q.q)}</p>
     ${ord.map((oi,pos)=>{let c='';if(show){if(oi===q.a)c='ok';else if(oi===my)c='ng'}else if(s.exam&&my===oi)c='sel';
@@ -207,17 +211,21 @@ function pick(oi){
   if(s.done)return;
   if(!s.exam&&s.ans[id]!==undefined)return;
   s.ans[id]=oi;
-  if(!s.exam){record(id,oi===q.a);render();
+  if(!s.exam){record(id,oi===q.a,oi);render();
     if(oi===q.a&&S.auto&&s.i<s.ids.length-1)setTimeout(()=>{if(sess===s&&s.ids[s.i]===id)go(s.i+1)},650);
   }else render();
 }
-function record(id,ok){const r=S.st[id]||{r:0,w:0,last:0};ok?r.r++:r.w++;r.last=ok?1:0;S.st[id]=r;save()}
+function record(id,ok,c){const r=Object.assign({r:0,w:0,last:0},S.st[id]);ok?r.r++:r.w++;r.last=ok?1:0;r.c=c===undefined?-1:c;r.t=Date.now();S.st[id]=r;save()}
 function toggleStar(id){S.star[id]?delete S.star[id]:S.star[id]=1;save();render()}
 function go(k){sess.i=k;render()}
 function quit(){if(sess.exam&&!sess.done&&Object.keys(sess.ans).length){submitExam();return}finish()}
-function submitExam(){const s=sess;s.ids.forEach(id=>{if(s.ans[id]!==undefined)record(id,s.ans[id]===byId[id].a);else record(id,false)});s.done=true;result()}
+function submitExam(){const s=sess;if(s.done)return;s.subAt=Date.now();s.ids.forEach(id=>{if(s.ans[id]!==undefined)record(id,s.ans[id]===byId[id].a,s.ans[id]);else record(id,false,-1)});s.done=true;result()}
+function fmtLeft(ms){ms=Math.max(0,ms);const m=Math.floor(ms/60000),s=Math.floor(ms%60000/1000);return `${m}:${String(s).padStart(2,'0')}`}
+setInterval(()=>{if(!sess||!sess.end||sess.done)return;const left=sess.end-Date.now();const e=document.getElementById('tmr');
+  if(e){e.textContent=fmtLeft(left);e.classList.toggle('low',left<5*60000)}
+  if(left<=0){sess.timeUp=true;submitExam()}},1000);
 let lastCur='';function clearCur(){if(S.cur){S.cur=null;lastCur='';save()}}
-function resume(){if(!S.cur)return;sess=JSON.parse(JSON.stringify(S.cur));render()}
+function resume(){if(!S.cur)return;sess=JSON.parse(JSON.stringify(S.cur));if(sess.end&&Date.now()>=sess.end){sess.timeUp=true;submitExam();return}render()}
 function finish(){if(!Object.keys(sess.ans).length){clearCur();home();return}sess.done=true;result()}
 function result(){
   clearCur();
@@ -227,7 +235,7 @@ function result(){
   const wrong=s.ids.filter(id=>s.ans[id]!==undefined&&s.ans[id]!==byId[id].a||(s.exam&&s.ans[id]===undefined));
   app.innerHTML=`<header><button class="back" onclick="home()">‹ 首頁</button><h1>${esc(s.title)}・成績</h1></header>
   <div class="card center"><div class="big" style="color:${pct>=70?'var(--ok)':'var(--ng)'}">${pct}<span style="font-size:22px">%</span></div>
-  <div class="muted">答對 ${right} / ${base} 題${s.exam&&ans<n?`（未作答 ${n-ans} 題算錯）`:''}</div></div>
+  <div class="muted">${s.end?(s.timeUp?'時間到，已自動交卷・':`用時 ${Math.ceil((s.mins*60000-(s.end-(s.subAt||Date.now())))/60000)} 分鐘・`):''}答對 ${right} / ${base} 題${s.exam&&ans<n?`（未作答 ${n-ans} 題算錯）`:''}</div></div>
   <div class="menu">
     ${wrong.length?`<button class="mi" onclick="start('本次錯題',${JSON.stringify(wrong)},false)"><span class="ic">↻</span><span class="t"><b>重練本次錯題</b></span><span class="n">${wrong.length}</span></button>`:''}
     <button class="mi" onclick="sess.i=0;render()"><span class="ic">☰</span><span class="t"><b>逐題看詳解</b></span></button>
@@ -268,6 +276,26 @@ function blist(){
 }
 {const tb=document.getElementById('top');const upd=()=>{tb.classList.toggle('show',window.scrollY>400);tb.classList.toggle('up',!nav.hidden)};
 window.addEventListener('scroll',upd,{passive:true});new MutationObserver(upd).observe(nav,{attributes:true,attributeFilter:['hidden']});}
+let hf='all',hs='time';
+function fmtT(t){if(!t)return '';const d=new Date(t),p=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`}
+function hist(){
+  sess=null;nav.hidden=true;window.scrollTo(0,0);
+  const all=Q.filter(q=>S.st[q.id]),ok=all.filter(q=>S.st[q.id].last).length;
+  app.innerHTML=`<header><button class="back" onclick="home()">‹ 返回</button><h1>作答紀錄</h1></header>
+  <div class="card"><div class="stats"><div><b>${all.length}</b><span>做過的題目</span></div><div><b style="color:var(--ok)">${ok}</b><span>最近一次答對</span></div><div><b style="color:var(--ng)">${all.length-ok}</b><span>最近一次答錯</span></div></div></div>
+  <div class="chips" style="margin-bottom:8px">${[['all','全部'],['ok','答對'],['ng','答錯'],['multi','錯過 2 次以上']].map(([k,x])=>`<button class="chip ${hf===k?'on':''}" onclick="hf='${k}';hist()">${x}</button>`).join('')}</div>
+  <div class="chips" style="margin-bottom:12px">${[['time','最近作答'],['wrong','錯最多次'],['num','題號']].map(([k,x])=>`<button class="chip ${hs===k?'on':''}" onclick="hs='${k}';hist()">${x}</button>`).join('')}</div>
+  <div id="hl"></div>`;
+  let r=all.filter(q=>{const s=S.st[q.id];return hf==='all'||(hf==='ok'&&s.last)||(hf==='ng'&&!s.last)||(hf==='multi'&&s.w>=2)});
+  if(hs==='time')r.sort((a,b)=>(S.st[b.id].t||0)-(S.st[a.id].t||0));
+  else if(hs==='wrong')r.sort((a,b)=>S.st[b.id].w-S.st[a.id].w||(S.st[b.id].t||0)-(S.st[a.id].t||0));
+  const box=$('#hl');
+  if(!r.length){box.innerHTML='<div class="card muted">沒有符合的題目</div>';return}
+  box.innerHTML=(r.some(q=>!S.st[q.id].last)?`<button class="btn pri" style="width:100%;margin-bottom:12px" onclick="start('紀錄中的錯題',shuf(${JSON.stringify(r.filter(q=>!S.st[q.id].last).map(q=>q.id))}),false)">重練這裡的錯題（${r.filter(q=>!S.st[q.id].last).length} 題）</button>`:'')+
+  `<div class="card" style="padding:4px 16px">`+r.map(q=>{const s=S.st[q.id],c=s.c;
+    const mine=c>=0&&c!==undefined?`<div class="bo" style="color:${c===q.a?'var(--ok)':'var(--ng)'};font-weight:600">你選：${esc(q.o[c])} ${c===q.a?'✓':'✕'}</div>`:(c===-1?'<div class="bo" style="color:var(--ng)">你選：未作答 ✕</div>':'');
+    return `<div class="li"><div class="m">${esc(q.g.replace('新增題庫 ','新增 '))} #${q.n}・答對 ${s.r} 次・答錯 ${s.w} 次${s.t?'・'+fmtT(s.t):''}</div><div class="q">${esc(q.q)}</div>${mine}${c!==q.a?`<div class="bo ba">正解：${esc(q.o[q.a])} <span class="bk">✓</span></div>`:''}</div>`}).join('')+'</div>';
+}
 home();
 </script>
 </body>
